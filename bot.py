@@ -40,6 +40,7 @@ def save_data(data):
 async def on_ready():
     print(f"{bot.user} 24시간 가동 시작!")
 
+# 1. !참가 명령어
 @bot.command(name="참가")
 async def join(ctx, *, team_name: str = None):
     if not team_name:
@@ -50,10 +51,12 @@ async def join(ctx, *, team_name: str = None):
     user_id = str(ctx.author.id)
 
     if user_id in data:
-        await ctx.send(f"❌ **{ctx.author.display_name}** 님은 이미 이번 시즌에 참가 등록되어 있습니다! (구단: **{data[user_id]}**)")
+        info = data[user_id]
+        t_name = info["team"] if isinstance(info, dict) else info
+        await ctx.send(f"❌ **{ctx.author.display_name}** 님은 이미 이번 시즌에 참가 등록되어 있습니다! (구단: **{t_name}**)")
         return
 
-    data[user_id] = team_name
+    data[user_id] = {"team": team_name, "win": 0, "lose": 0}
     save_data(data)
 
     role = discord.utils.get(ctx.guild.roles, name=ROLE_NAME)
@@ -67,6 +70,7 @@ async def join(ctx, *, team_name: str = None):
     )
     await ctx.send(embed=embed)
 
+# 2. !탈퇴 명령어
 @bot.command(name="탈퇴")
 async def leave(ctx):
     data = load_data()
@@ -88,6 +92,92 @@ async def leave(ctx):
         description=f"선수: **{ctx.author.display_name}**\n기존 등록 정보가 초기화되었으며, `{ROLE_NAME}` 역할이 회수되었습니다.\n다시 참가하려면 `!참가 구단명`을 입력해 주세요.",
         color=0xFF5252
     )
+    await ctx.send(embed=embed)
+
+# 3. !결과 승 / !결과 패 (기록 입력)
+@bot.command(name="결과")
+async def record_result(ctx, result: str = None):
+    data = load_data()
+    user_id = str(ctx.author.id)
+
+    if user_id not in data:
+        await ctx.send("⚠️ 먼저 `!참가 구단명`으로 시즌 참가 신청을 해주세요!")
+        return
+
+    if isinstance(data[user_id], str):
+        data[user_id] = {"team": data[user_id], "win": 0, "lose": 0}
+
+    if result == "승":
+        data[user_id]["win"] += 1
+        save_data(data)
+        await ctx.send(f"🎉 **{data[user_id]['team']}** 구단 **1승 추가!** (현재 **{data[user_id]['win']}승 {data[user_id]['lose']}패**)")
+    elif result == "패":
+        data[user_id]["lose"] += 1
+        save_data(data)
+        await ctx.send(f"😢 **{data[user_id]['team']}** 구단 **1패 추가...** (현재 **{data[user_id]['win']}승 {data[user_id]['lose']}패**)")
+    else:
+        await ctx.send("⚠️ `!결과 승` 또는 `!결과 패` 형식으로 입력해 주세요!")
+
+# 4. !기록 (자신 기록 및 승률 조회)
+@bot.command(name="기록")
+async def my_stats(ctx):
+    data = load_data()
+    user_id = str(ctx.author.id)
+
+    if user_id not in data:
+        await ctx.send("⚠️ 아직 시즌에 등록되지 않은 선수입니다. (`!참가 구단명`으로 등록)")
+        return
+
+    info = data[user_id]
+    if isinstance(info, str):
+        info = {"team": info, "win": 0, "lose": 0}
+
+    win = info["win"]
+    lose = info["lose"]
+    total = win + lose
+    win_rate = f"{(win / total * 100):.1f}%" if total > 0 else "0.0%"
+
+    embed = discord.Embed(
+        title=f"🏆 {info['team']} 구단 시즌 기록",
+        description=(
+            f"감독: **{ctx.author.display_name}**\n"
+            f"경기 수: **{total}경기**\n"
+            f"전적: **{win}승 {lose}패**\n"
+            f"승률: **{win_rate}**"
+        ),
+        color=0x0055FF
+    )
+    await ctx.send(embed=embed)
+
+# 5. !규정 명령어
+@bot.command(name="규정")
+async def rules(ctx):
+    embed = discord.Embed(
+        title="📋 2026 컴투스프로야구 리그 공식 규정",
+        description="모든 참가 선수는 원활한 리그 진행을 위해 아래 규정을 반드시 숙지해 주세요.",
+        color=0xFFAA00
+    )
+    embed.add_field(
+        name="1️⃣ 경기 진행 방식",
+        value="• 실시간 대전 9이닝 (연장 승부치기 적용)\n• 방 생성: 홈팀(대진표 상단)이 친선전 방 생성 후 상대 초대",
+        inline=False
+    )
+    embed.add_field(
+        name="2️⃣ 로스터 및 투수 규정",
+        value="• 참가 신청 시 등록한 구단(또는 스쿼드)만 사용 가능\n• 선발 투수 연투 금지 (직전 경기 등판 선발 투수 휴식 필수)",
+        inline=False
+    )
+    embed.add_field(
+        name="3️⃣ 노쇼(부전승) 및 비매너",
+        value="• 약속된 경기 시간 15분 초과 지각 시 몰수패 처리\n• 고의 렉 유발, 비매너 채팅 적발 시 즉시 시즌 실격",
+        inline=False
+    )
+    embed.add_field(
+        name="4️⃣ 경기 결과 보고",
+        value="• 경기 종료 후 **승리 팀**이 최종 스코어 스크린샷과 함께 결과 채널에 업로드",
+        inline=False
+    )
+    embed.set_footer(text="규정 위반 및 이의제기는 운영진에게 문의해 주세요.")
     await ctx.send(embed=embed)
 
 keep_alive()
