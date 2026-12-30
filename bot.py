@@ -40,7 +40,7 @@ def save_data(data):
 async def on_ready():
     print(f"{bot.user} 24시간 가동 시작!")
 
-# 1. !참가 명령어
+# 1. !참가 구단명
 @bot.command(name="참가")
 async def join(ctx, *, team_name: str = None):
     if not team_name:
@@ -70,7 +70,7 @@ async def join(ctx, *, team_name: str = None):
     )
     await ctx.send(embed=embed)
 
-# 2. !탈퇴 명령어
+# 2. !탈퇴
 @bot.command(name="탈퇴")
 async def leave(ctx):
     data = load_data()
@@ -89,41 +89,69 @@ async def leave(ctx):
 
     embed = discord.Embed(
         title="🔄 2026 컴프야 시즌 참가 취소 완료",
-        description=f"선수: **{ctx.author.display_name}**\n기존 등록 정보가 초기화되었으며, `{ROLE_NAME}` 역할이 회수되었습니다.\n다시 참가하려면 `!참가 구단명`을 입력해 주세요.",
+        description=f"선수: **{ctx.author.display_name}**\n기존 등록 정보가 초기화되었으며, `{ROLE_NAME}` 역할이 회수되었습니다.",
         color=0xFF5252
     )
     await ctx.send(embed=embed)
 
-# 3. !결과 승 / !결과 패 (기록 입력)
-@bot.command(name="결과")
-async def record_result(ctx, result: str = None):
+# 3. !승 (직접 승리 기록)
+@bot.command(name="승")
+async def add_win(ctx):
     data = load_data()
     user_id = str(ctx.author.id)
-
     if user_id not in data:
         await ctx.send("⚠️ 먼저 `!참가 구단명`으로 시즌 참가 신청을 해주세요!")
         return
-
     if isinstance(data[user_id], str):
         data[user_id] = {"team": data[user_id], "win": 0, "lose": 0}
 
-    if result == "승":
-        data[user_id]["win"] += 1
-        save_data(data)
-        await ctx.send(f"🎉 **{data[user_id]['team']}** 구단 **1승 추가!** (현재 **{data[user_id]['win']}승 {data[user_id]['lose']}패**)")
-    elif result == "패":
-        data[user_id]["lose"] += 1
-        save_data(data)
-        await ctx.send(f"😢 **{data[user_id]['team']}** 구단 **1패 추가...** (현재 **{data[user_id]['win']}승 {data[user_id]['lose']}패**)")
-    else:
-        await ctx.send("⚠️ `!결과 승` 또는 `!결과 패` 형식으로 입력해 주세요!")
+    data[user_id]["win"] += 1
+    save_data(data)
+    await ctx.send(f"🎉 **{data[user_id]['team']}** 구단 **1승 기록 완료!** (현재 **{data[user_id]['win']}승 {data[user_id]['lose']}패**)")
 
-# 4. !기록 (자신 기록 및 승률 조회)
+# 4. !패 (직접 패배 기록)
+@bot.command(name="패")
+async def add_lose(ctx):
+    data = load_data()
+    user_id = str(ctx.author.id)
+    if user_id not in data:
+        await ctx.send("⚠️ 먼저 `!참가 구단명`으로 시즌 참가 신청을 해주세요!")
+        return
+    if isinstance(data[user_id], str):
+        data[user_id] = {"team": data[user_id], "win": 0, "lose": 0}
+
+    data[user_id]["lose"] += 1
+    save_data(data)
+    await ctx.send(f"😢 **{data[user_id]['team']}** 구단 **1패 기록 완료...** (현재 **{data[user_id]['win']}승 {data[user_id]['lose']}패**)")
+
+# 5. !승취소 / !패취소 (실수 복구용)
+@bot.command(name="승취소")
+async def cancel_win(ctx):
+    data = load_data()
+    user_id = str(ctx.author.id)
+    if user_id in data and isinstance(data[user_id], dict) and data[user_id]["win"] > 0:
+        data[user_id]["win"] -= 1
+        save_data(data)
+        await ctx.send(f"↩️ **{data[user_id]['team']}** 1승 취소됨 (현재 **{data[user_id]['win']}승 {data[user_id]['lose']}패**)")
+    else:
+        await ctx.send("⚠️ 취소할 승리 기록이 없습니다.")
+
+@bot.command(name="패취소")
+async def cancel_lose(ctx):
+    data = load_data()
+    user_id = str(ctx.author.id)
+    if user_id in data and isinstance(data[user_id], dict) and data[user_id]["lose"] > 0:
+        data[user_id]["lose"] -= 1
+        save_data(data)
+        await ctx.send(f"↩️ **{data[user_id]['team']}** 1패 취소됨 (현재 **{data[user_id]['win']}승 {data[user_id]['lose']}패**)")
+    else:
+        await ctx.send("⚠️ 취소할 패배 기록이 없습니다.")
+
+# 6. !기록 (내 기록 조회)
 @bot.command(name="기록")
 async def my_stats(ctx):
     data = load_data()
     user_id = str(ctx.author.id)
-
     if user_id not in data:
         await ctx.send("⚠️ 아직 시즌에 등록되지 않은 선수입니다. (`!참가 구단명`으로 등록)")
         return
@@ -149,7 +177,7 @@ async def my_stats(ctx):
     )
     await ctx.send(embed=embed)
 
-# 5. !규정 명령어
+# 7. !규정
 @bot.command(name="규정")
 async def rules(ctx):
     embed = discord.Embed(
